@@ -145,6 +145,7 @@
   .how .cost{height:40px; margin:0 -8px; font-size:14px}   /* two lines, a little wider than the card */
   .how .slot.stack{width:calc(var(--wc) * (1 + .38 * var(--kills))); margin-right:8px}
   .how .stack .tap{display:flex}
+  .how .op{margin-bottom:46px; font-size:28px; color:var(--muted)}   /* level with the cards */
   .how .small{--wc:min(60px, 12.5vw)}
   .how .score{line-height:calc(var(--wc) * 1.4); color:var(--gold)}
   .how .trick{flex:1; display:flex; flex-direction:column; align-items:center; align-self:flex-start; gap:6px; text-align:center; font-size:14px; line-height:1.35; color:var(--muted)}
@@ -339,7 +340,7 @@ const MODES = {
 };
 // A joker's v is its place in this list. useful: would playing it do anything now?
 const JOKERS = [
-  {name: 'Sharpen', text: 'Your weapon works on any monster again', useful: () => !!G.weapon && G.lastKill !== null},
+  {name: 'Sharpen', text: 'Restores your weapon to full durability', useful: () => !!G.weapon && G.lastKill !== null},
   {name: 'Banish', text: 'Removes the strongest monster in the room', useful: () => G.room.some(c => kind(c) === 'monster')},
   {name: 'Shield', text: 'Blocks all damage from your next hit', useful: () => true},
   {name: 'Flip', text: 'Monsters in the room become potions, potions become monsters', useful: () => G.room.some(c => 'SCH'.includes(c.s))}
@@ -726,8 +727,8 @@ function render(delta){
         cardHTML(c, G.justSlain && i === slain.length - 1 ? 'arrive' : '')).join('')}</div>`
     : '<div class="empty"></div>';
   $('weapon').setAttribute('aria-label', !G.weapon ? 'No weapon'
-    : `Weapon ${G.weapon.v}` + (G.lastKill === null ? ', works on any monster'
-      : `, last kill ${G.lastKill}: only hits ${G.mode === 'horde' ? 'equal or ' : ''}weaker monsters`));
+    : `Weapon ${G.weapon.v}` + (G.lastKill === null ? ', full durability'
+      : `, durability ${G.lastKill}: only hits ${G.mode === 'horde' ? 'equal or ' : ''}weaker monsters`));
   G.justEquipped = G.justSlain = false;
   fit();
 }
@@ -895,12 +896,16 @@ function howPages(){
       `Black cards are monsters. You start with ${MAX_HP} health, and fighting one costs health equal to its number: a 5 takes you from ${MAX_HP} to ${MAX_HP - 5}. J is 11, Q is 12, K is 13 and A is 14. At 0 you die.`],
     [() => slot('H', 6, `${costHTML(6)}<br>9 → 15`) + slot('H', 8, `${costHTML(3)}<br>17 → ${MAX_HP}`),
       `Hearts are health potions. Drinking one heals you by its number, but your health never goes above ${MAX_HP}.`],
-    [() => slot('D', 7, 'Your<br>weapon') + slot('S', 10, `With it<br>${costHTML(-3)}`) + slot('S', 10, `Fists<br>${costHTML(-10)}`),
-      'Diamonds are weapons. Tap one to equip it. Its number is taken off a monster’s damage: 10 − 7 = 3. You can also fight with your fists and take the full 10.'],
-    [() => stack('Your weapon<br>killed a 10', 7, 10) +
-        slot('C', horde ? 10 : 8, `<span class="good">Works</span><br>${horde ? '10 = 10' : '8 &lt; 10'}`) +
-        slot('C', 11, '<span class="dmg">Too high</span><br>11 &gt; 10'),
-      `Each kill limits your weapon. This one killed a 10, so now it only works on monsters ${horde ? 'of 10 or lower' : 'lower than 10'}. You must fight the others with your fists. A new weapon works on anything.`]
+    // weapons: what they do, the order to use them in, and what to do when they can't be used
+    [() => slot('S', 10, 'Monster<br>hits for 10') + '<div class="op">−</div>' + slot('D', 7, 'Weapon<br>blocks 7') +
+        '<div class="op">=</div>' + `<div class="slot"><div class="score">${costHTML(-3)}</div><div class="cost">You lose<br>only 3</div></div>`,
+      'Diamonds are weapons. Tap one to equip it. In each fight, it blocks damage equal to its number. You keep it until you equip another one.'],
+    [() => small(slot('D', 7, 'Your<br>weapon') +
+        [[10, 'S', '1st'], [8, 'C', '2nd'], [horde ? 8 : 5, 'S', '3rd']].map(([v, s, n]) => slot(s, v, `${n}<br><span class="good">Yes</span>`)).join('') +
+        slot('C', 9, '<span class="dmg">Too<br>strong</span>')),
+      `Weapons lose durability with each kill: the next monster must be weaker than the last one${horde ? ', or equal' : ''}.`],
+    [() => stack(`Durability: ${horde ? 8 : 5}`, 7, 10, 8, horde ? 8 : 5) + slot('C', 9, `Fists<br>${costHTML(-9)}`) + slot('D', 4, 'New<br>weapon'),
+      'If your weapon is too worn for a monster, you fight with your fists and take full damage. You can also choose fists to save durability. A new weapon starts with full durability.']
   ];
   if (horde) pages.push([() => stack('', 7, 10, 6, 4) + `<div class="slot"><div class="score">${costHTML(STREAK_HEAL)}</div></div>`,
     `Every ${STREAK}rd kill with the same weapon heals ${STREAK_HEAL}.`]);
