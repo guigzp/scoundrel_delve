@@ -183,10 +183,16 @@
   /* card faces scale with the card */
   .card{container-type:inline-size}
 
-  /* desktop: centre the game vertically, like the home screen; auto margins still let short windows scroll */
+  /* desktop: centre the game, enlarged by fit() to suit the window; auto margins still let short windows scroll */
   @media (min-width:601px){
     body{min-height:100vh; min-height:100dvh}
-    .wrap{margin:auto 0}
+    .wrap{margin:auto 0; zoom:var(--zoom,1)}
+    .weapon{justify-content:center}
+    /* --air: extra space between the rows, set by fit() */
+    header{margin-bottom:calc(18px + var(--air,0px))}
+    .hp{margin-bottom:calc(20px + var(--air,0px))}
+    .bar-row{margin-bottom:calc(10px + var(--air,0px))}
+    .room{margin-bottom:calc(24px + var(--air,0px))}
   }
 
   /* phones: fill the screen. The room takes all spare height; fit() in the
@@ -730,12 +736,23 @@ function render(delta){
    and keep whichever gives bigger cards. Cards always keep the playing-card
    shape (5:7). Every slot has one line of text under the card. */
 const GAP = 8, COST = 26;   // COST: the line under a card, with its gap
+const MAX_ZOOM = 1.6, MIN_AIR = 14, MAX_AIR = 32;   // desktop only
 function fit(){
   const room = $('room');
   if ($('game').hidden) return;          // re-fitted when the game is shown
   if (innerWidth > 600){
     room.classList.remove('fitted');
     ['--cols', '--cw', '--ch'].forEach(p => room.style.removeProperty(p));
+    // enlarge the whole board to suit the window, up to MAX_ZOOM, keeping at least MIN_AIR extra between
+    // its 4 row gaps; height left over widens them up to MAX_AIR. 40 and 24 are the body's padding
+    const game = $('game'), page = document.documentElement;
+    game.style.setProperty('--zoom', 1);
+    game.style.setProperty('--air', '0px');
+    const H = (innerHeight - 40) * .94, h = game.offsetHeight;
+    const zoom = Math.max(1, Math.min(MAX_ZOOM, (page.clientWidth - 24) / game.offsetWidth, H / (h + 4 * MIN_AIR)));
+    const air = Math.max(0, Math.min(MAX_AIR, (H / zoom - h) / 4));
+    game.style.setProperty('--zoom', zoom.toFixed(3));
+    game.style.setProperty('--air', air.toFixed(1) + 'px');
     return;
   }
   const W = room.clientWidth, H = room.clientHeight;
