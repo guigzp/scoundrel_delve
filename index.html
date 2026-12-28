@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#16110d">
+<title>Delve — a solo dungeon card game</title>
+<style>
+  :root{
+    --bg:#16110d; --line:#3a2e24; --text:#e9dfcb; --muted:#8f8370; --gold:#d6b26a;
+    --ink:#1c1714; --paper:#efe6d2; --red:#a3262a; --dmg:#e2705f; --good:#8fcf8f;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none !important}
+  html,body{margin:0}
+  body{
+    background:var(--bg); color:var(--text); font-family:Georgia,"Times New Roman",serif;
+    display:flex; justify-content:center;
+    padding:calc(16px + env(safe-area-inset-top)) 12px calc(24px + env(safe-area-inset-bottom));
+  }
+  .wrap{width:100%; max-width:560px}
+  button{font-family:inherit; cursor:pointer; color:inherit; touch-action:manipulation; -webkit-tap-highlight-color:transparent}
+  :focus-visible{outline:2px solid var(--gold); outline-offset:2px}
+
+  header{display:flex; align-items:center; justify-content:space-between; margin-bottom:18px}
+  h1{margin:0; font-size:22px; font-weight:normal; letter-spacing:.2em; color:var(--gold)}
+  .icons{display:flex; align-items:center; gap:8px}
+  .icon{background:none; border:none; width:36px; height:36px; border-radius:8px; font-size:17px; color:var(--muted)}
+  .icon:hover{color:var(--text); background:rgba(255,255,255,.05)}
+  .menu-wrap{position:relative}
+  .menu{
+    position:absolute; right:0; top:42px; z-index:5; min-width:180px; padding:6px;
+    background:var(--bg); border:1px solid var(--line); border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,.6);
+  }
+  .menu button{display:block; width:100%; text-align:left; background:none; border:none; padding:11px 12px; font-size:15px; border-radius:6px}
+  .menu button:hover{background:rgba(255,255,255,.06)}
+
+  /* health */
+  .hp{position:relative; display:flex; align-items:center; gap:12px; margin-bottom:20px}
+  .bar{flex:1; height:8px; background:#2c201a; border-radius:4px; overflow:hidden}
+  .fill{height:100%; background:#c0393b; transition:width .35s ease}
+  .hpnum{font-size:20px; min-width:28px; text-align:right; font-variant-numeric:tabular-nums}
+  .shield{font-size:14px; color:var(--gold)}
+  .shake{animation:shake .35s}
+  @keyframes shake{25%{transform:translateX(-4px)}50%{transform:translateX(4px)}75%{transform:translateX(-2px)}}
+  .float{position:absolute; right:0; top:-22px; font-size:18px; pointer-events:none; animation:floatUp .9s ease-out forwards}
+  .float.dmg{color:var(--dmg)} .float.heal{color:var(--good)}
+  @keyframes floatUp{from{transform:translateY(6px); opacity:0} 20%{opacity:1} to{transform:translateY(-14px); opacity:0}}
+
+  /* room */
+  .bar-row{display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; font-size:14px; color:var(--muted)}
+  .pile{display:flex; align-items:center; gap:14px}
+  /* the draw pile: fewer cards under the top one as it runs down */
+  .deck{position:relative; width:40px; height:56px; margin:0 6px 6px 0}
+  .deck i{position:absolute; inset:0; border-radius:5px; background:#3b1d1a; border:1px solid #6b4a35;
+    box-shadow:inset 0 0 0 2px #2a1412, inset 0 0 0 3px rgba(214,178,106,.4);
+    display:flex; align-items:center; justify-content:center; font-style:normal; font-size:17px; color:var(--text); font-variant-numeric:lining-nums tabular-nums}
+  .deck.none i{background:none; border:1px dashed var(--line); box-shadow:none; color:var(--muted)}
+  .btn{background:none; border:1px solid var(--line); border-radius:8px; padding:7px 14px; font-size:14px}
+  .btn:hover:not(:disabled){border-color:var(--gold)}
+  .btn:disabled{opacity:.3; cursor:default}
+  .room{display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:24px}
+  .slot{display:flex; flex-direction:column; gap:6px}
+  .empty{aspect-ratio:5/7; border:1px dashed var(--line); border-radius:8px}
+
+  .card{position:relative; width:100%; aspect-ratio:5/7; perspective:800px; color:var(--ink)}
+  .card.weapon-card, .card.potion-card{color:var(--red)}
+  .card.joker-card{color:#64358c}
+  .inner{position:absolute; inset:0; transform-style:preserve-3d}
+  .side{position:absolute; inset:0; border-radius:8px; backface-visibility:hidden; -webkit-backface-visibility:hidden}
+  .front{background:var(--paper); box-shadow:0 4px 12px rgba(0,0,0,.45)}
+  .back{transform:rotateY(180deg); background:#3b1d1a; box-shadow:inset 0 0 0 4px #2a1412, inset 0 0 0 5px rgba(214,178,106,.5)}
+  /* number and suit along the top, repeated upside down along the bottom; sized to the card */
+  .ends{position:absolute; inset:0; padding:7cqw 8cqw; display:flex; justify-content:space-between; align-items:flex-start; font-size:19cqw; line-height:1; font-variant-numeric:lining-nums}
+  .ends i{font-style:normal; font-size:.8em; line-height:1.2}
+  .ends.flip{transform:rotate(180deg)}
+  .art{position:absolute; left:20%; top:50%; width:60%; aspect-ratio:1; transform:translateY(-50%); fill:currentColor}
+  .hole{fill:var(--paper)}
+
+  .card.flip-in .inner{animation:flipIn .55s cubic-bezier(.3,.7,.3,1) var(--d,0ms) both}
+  @keyframes flipIn{
+    0%  {transform:translateY(-20px) rotateY(180deg); opacity:0}
+    30% {transform:translateY(0) rotateY(180deg); opacity:1}
+    100%{transform:rotateY(0)}
+  }
+  .card.flip-out .inner{animation:flipOut .4s ease-in var(--d,0ms) both}
+  @keyframes flipOut{55%{transform:rotateY(180deg)} 100%{transform:rotateY(180deg) translateY(36px); opacity:0}}
+  .card.leave-hit{animation:leaveHit .3s ease-in both}
+  @keyframes leaveHit{20%{transform:translateX(-6px)} 40%{transform:translateX(6px)} 100%{transform:scale(.85); opacity:0}}
+  .card.leave-up{animation:leaveUp .3s ease-in both}
+  @keyframes leaveUp{to{transform:translateY(-36px); opacity:0}}
+  .card.leave-down{animation:leaveDown .3s ease-in both}
+  @keyframes leaveDown{to{transform:translateY(60px) scale(.8); opacity:0}}
+  .card.arrive .inner{animation:flipIn .45s cubic-bezier(.3,.7,.3,1) both}
+
+  /* the card is the button; monsters you could also use the weapon on open a choice over the card */
+  .tap{position:relative}
+  .play, .pick{border:none; user-select:none; -webkit-user-select:none}
+  .play{position:absolute; inset:0; width:100%; background:none; border-radius:8px}
+  .play:disabled{cursor:default}
+  @media (hover:hover){ .play:hover:not(:disabled){box-shadow:0 0 0 2px var(--gold)} }
+  .choice{position:absolute; inset:0; display:none; flex-direction:column; border-radius:8px; overflow:hidden; box-shadow:0 0 0 2px var(--gold)}
+  .choosing .choice{display:flex}
+  .pick{flex:1; min-height:0; padding:0; background:rgba(22,17,13,.93); font-size:13px; line-height:1.25}
+  .pick + .pick{border-top:1px solid var(--gold)}
+  .pick:hover{background:#2c201a}
+  .pick span{display:block; font-size:19px}
+  .pick:focus-visible{outline-offset:-4px}
+  .slot{container-type:inline-size}
+  .pick.joker{padding:0 6px}
+  .cost{height:20px; line-height:20px; font-size:min(15px, 16cqw); text-align:center; white-space:nowrap; color:var(--muted)}
+  .dmg{color:var(--dmg)} .good{color:var(--good)} .useful{color:var(--gold)}
+
+  /* weapon */
+  .weapon{display:flex; align-items:center; font-size:14px; color:var(--muted); min-height:70px}
+  .weapon{--wc:50px; min-height:calc(var(--wc) * 1.4)}   /* same height with or without a weapon */
+  .weapon .card, .weapon .empty{width:var(--wc); flex:none}
+  .slain{display:flex}
+  /* slain monsters lie on top of the weapon, each shifted right so every card's corner shows */
+  .slain .card{margin-left:calc(var(--wc) * -.62)}
+  .slain .front{box-shadow:-1px 0 3px rgba(0,0,0,.25)}
+  .weapon .ends{font-size:25cqw; padding:6cqw}
+  .weapon b{color:var(--text); font-weight:normal}
+
+  /* modals */
+  .overlay{position:fixed; inset:0; background:rgba(8,6,4,.8); display:flex; align-items:center; justify-content:center; padding:16px; z-index:10;
+    opacity:0; visibility:hidden; transition:opacity .2s, visibility .2s}
+  .overlay.show{opacity:1; visibility:visible}
+  .modal{background:var(--bg); border:1px solid var(--line); border-radius:12px; padding:24px 22px; width:100%; max-width:400px; max-height:calc(100vh - 32px); overflow:auto; position:relative}
+  .modal h3{margin:0 0 12px; font-size:22px; font-weight:normal; color:var(--gold); text-align:center}
+  .modal p{color:var(--muted); text-align:center; margin:0 0 16px}
+  .close{position:absolute; top:8px; right:8px}
+  .score{font-size:48px; text-align:center}
+  .board{width:100%; border-collapse:collapse; font-size:14px; margin-bottom:16px}
+  .board td{padding:6px 4px; border-bottom:1px solid #261d16}
+  .board td:first-child{color:var(--muted); width:26px}
+  .board td:last-child{text-align:right; font-variant-numeric:tabular-nums}
+  .board tr.me td{color:var(--gold)}
+  .center{display:flex; justify-content:center}
+
+  /* how to play: one idea per page, shown with cards. Fixed heights keep the buttons still */
+  .how{--wc:min(72px, 17vw); display:flex; justify-content:center; align-items:center; gap:8px; min-height:200px}
+  .how .slot{width:var(--wc)}
+  .how .card{width:var(--wc); flex:none}
+  .how .cost{font-size:14px; display:flex; justify-content:center; gap:4px}
+  .how .stack{display:flex; margin-right:8px; padding-bottom:26px}
+  .how .gone{opacity:.35}
+  .how .empty{border-color:var(--muted)}
+  .how .score{line-height:calc(var(--wc) * 1.4); color:var(--gold)}
+  .how .trick{flex:1; display:flex; flex-direction:column; align-items:center; align-self:flex-start; gap:6px; text-align:center; font-size:14px; line-height:1.35; color:var(--muted)}
+  .how .trick b{font-weight:normal; font-size:16px; color:var(--gold)}
+  .modal .how-text{min-height:4.2em; margin:8px 0 12px; font-size:16px; line-height:1.4; color:var(--text)}
+  .how-nav{display:flex; justify-content:space-between; align-items:center; color:var(--muted); font-size:14px}
+  .how-nav .btn{min-width:84px; padding:10px 14px; color:var(--text)}
+  .how-nav .btn.primary{font-size:14px; color:var(--gold)}
+
+  /* home screen */
+  .home{width:100%; max-width:560px; min-height:calc(100vh - 40px); min-height:calc(100dvh - 40px);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:22px; text-align:center}
+  .home h1{font-size:44px; letter-spacing:.3em; margin-right:-.3em}
+  .fan{position:relative; width:180px; height:130px}
+  .fan .card{position:absolute; left:50%; top:0; width:80px; margin-left:-40px; transform-origin:50% 160%}
+  .fan .card:nth-child(1){transform:rotate(-16deg)}
+  .fan .card:nth-child(2){z-index:1}
+  .fan .card:nth-child(3){transform:rotate(16deg)}
+  .home nav{display:flex; flex-direction:column; gap:10px; width:220px}
+  .home nav .btn{padding:12px; font-size:16px}
+  .btn.primary{border-color:var(--gold); color:var(--gold); font-size:18px}
+  .modes{display:flex; justify-content:center; gap:6px}
+  .modes .btn{color:var(--muted)}
+  .modes .btn[aria-pressed="true"]{border-color:var(--gold); color:var(--gold)}
+  .mode-text{color:var(--muted); font-size:14px; line-height:1.45; margin:10px auto 0; max-width:300px; min-height:2.9em}
+  #boardModal .modes{margin-bottom:16px}
+  .best{color:var(--muted); font-size:14px; min-height:1em}
+  .setting{display:flex; justify-content:space-between; align-items:center; padding:12px 0; border-bottom:1px solid #261d16; font-size:15px}
+  .setting:last-child{border-bottom:none}
+  .keys{display:grid; grid-template-columns:1fr auto; gap:8px 12px; margin:14px 0 0; font-size:14px; color:var(--muted)}
+  .keys dt{grid-column:1} .keys dd{margin:0; text-align:right; color:var(--text)}
+  @media (hover:none){ .keys{display:none} .setting:nth-last-child(2){border-bottom:none} }   /* touch screens have no keys */
+  .btn.danger{color:var(--dmg)}
+  .center{gap:10px}
+
+  /* card faces scale with the card */
+  .card{container-type:inline-size}
+
+  /* phones: fill the screen. The room takes all spare height; fit() in the
+     script picks 4-across or 2x2 and sets the card width (--cw) to fill it. */
+  @media (max-width:600px){
+    body{min-height:100vh; min-height:100dvh; flex-direction:column; align-items:center}
+    .wrap{flex:1; display:flex; flex-direction:column}
+    header{margin-bottom:14px}
+    .hp{margin-bottom:14px}
+    .room{
+      flex:1 1 0; min-height:0; margin:6px 0 12px;
+      grid-template-columns:repeat(var(--cols,4), var(--cw,1fr));
+      justify-content:center; align-content:center;
+    }
+    .weapon{--wc:60px; min-height:calc(var(--wc) * 1.4 + 13px)}
+    .room.fitted .card, .room.fitted .empty{aspect-ratio:auto; height:var(--ch)}
+    .weapon{padding-top:12px; border-top:1px solid var(--line)}
+  }
+
+  @media (prefers-reduced-motion: reduce){ .card, .card .inner, .hp, .float{animation:none !important} }
+</style>
+</head>
+<body>
+<!-- card drawings; "hole" parts show the paper colour -->
+<svg class="art-defs" width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="art-slime" viewBox="0 0 48 48"><path d="M24 9c3 0 4 5 8 8 6 4 11 10 11 17 0 4-2 6-6 6H11c-4 0-6-2-6-6 0-7 5-13 11-17 4-3 5-8 8-8z"/><g class="hole"><circle cx="17.5" cy="28" r="3"/><circle cx="30.5" cy="28" r="3"/><rect x="20" y="33.5" width="8" height="2" rx="1"/></g></symbol>
+  <symbol id="art-bat" viewBox="0 0 48 48"><path d="M18 10l4 5h4l4-5 1 9c4-5 9-7 16-7-3 5-3 10-2 16-4-2-7-1-9 3-3-2-6-1-7 2l-5 7-5-7c-1-3-4-4-7-2-2-4-5-5-9-3 1-6 1-11-2-16 7 0 12 2 16 7z"/><g class="hole"><circle cx="21" cy="21" r="1.7"/><circle cx="27" cy="21" r="1.7"/><path d="M21.5 26h2l-1 3zM24.5 26h2l-1 3z"/></g></symbol>
+  <symbol id="art-ghost" viewBox="0 0 48 48"><path d="M24 4C14 4 9 11 9 21v22l5-4 5 4 5-4 5 4 5-4 5 4V21C39 11 34 4 24 4z"/><g class="hole"><ellipse cx="18.5" cy="20" rx="3" ry="4"/><ellipse cx="29.5" cy="20" rx="3" ry="4"/><ellipse cx="24" cy="30" rx="2.5" ry="3.5"/></g></symbol>
+  <symbol id="art-skull" viewBox="0 0 48 48"><path d="M24 6C14 6 8 13 8 22c0 6 2 10 6 12v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-7c4-2 6-6 6-12C40 13 34 6 24 6z"/><g class="hole"><circle cx="17" cy="23" r="4.5"/><circle cx="31" cy="23" r="4.5"/><path d="M24 29l-2.5 5h5zM19 38h1.5v5H19zM23.2 38h1.5v5h-1.5zM27.5 38H29v5h-1.5z"/></g></symbol>
+  <symbol id="art-demon" viewBox="0 0 48 48"><path d="M11 15C4 13 1 8 2 2c4 4 9 5 14 6zM37 15c7-2 10-7 9-13-4 4-9 5-14 6z"/><path d="M24 6C14 6 8 13 8 22c0 6 2 10 6 12v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-7c4-2 6-6 6-12C40 13 34 6 24 6z"/><path class="hole" d="M12 20l10 4c0 4-2 6-5 6s-5-3-5-10zM36 20l-10 4c0 4 2 6 5 6s5-3 5-10zM24 29l-2.5 5h5zM19 38h1.5v5H19zM23.2 38h1.5v5h-1.5zM27.5 38H29v5h-1.5z"/></symbol>
+  <symbol id="art-sword" viewBox="0 0 48 48"><g transform="rotate(45 24 24)"><path d="M24 0l4 6v24h-8V6z"/><rect x="13" y="31" width="22" height="4" rx="2"/><rect x="22" y="35" width="4" height="8"/><circle cx="24" cy="45" r="3"/><rect class="hole" x="23.3" y="8" width="1.4" height="20"/></g></symbol>
+  <symbol id="art-potion" viewBox="0 0 48 48"><rect x="18" y="3" width="12" height="5" rx="1.5"/><path d="M20 10h8v8c7 2 11 7 11 14 0 8-6 12-15 12S9 40 9 32c0-7 4-12 11-14z"/><g class="hole"><circle cx="19" cy="34" r="3"/><circle cx="27" cy="28" r="2"/><circle cx="29" cy="37" r="1.5"/></g></symbol>
+  <symbol id="art-joker" viewBox="0 0 48 48"><path d="M10 34C9 25 8 19 3 14c7-3 13 0 16 7 0-7 1-12 5-17 4 5 5 10 5 17 3-7 9-10 16-7-5 5-6 11-7 20z"/><circle cx="4" cy="16" r="3.5"/><circle cx="24" cy="5" r="3.5"/><circle cx="44" cy="16" r="3.5"/><rect x="9" y="36" width="30" height="7" rx="3"/><g class="hole"><path d="M24 23l3.5 5-3.5 5-3.5-5z"/><circle cx="16" cy="39.5" r="1.3"/><circle cx="24" cy="39.5" r="1.3"/><circle cx="32" cy="39.5" r="1.3"/></g></symbol>
+</svg>
+<section class="home" id="home">
+  <div class="fan" id="fan" aria-hidden="true"></div>
+  <h1>DELVE</h1>
+  <div>
+    <div class="modes" id="modePick" role="group" aria-label="Game mode"></div>
+    <p class="mode-text" id="modeText" aria-live="polite"></p>
+  </div>
+  <nav>
+    <button class="btn primary" id="playBtn">Play</button>
+    <button class="btn" id="newFromHome" hidden>New game</button>
+    <button class="btn" data-open="rulesModal">How to play</button>
+    <button class="btn" data-open="boardModal">Leaderboard</button>
+    <button class="btn" data-open="settingsModal">Settings</button>
+  </nav>
+  <div class="best" id="best"></div>
+</section>
+
+<div class="wrap" id="game" hidden>
+  <header>
+    <h1>DELVE</h1>
+    <div class="icons">
+      <button class="btn" id="newGame">Retry</button>
+      <div class="menu-wrap">
+        <button class="icon" id="menuBtn" title="Menu" aria-label="Menu" aria-haspopup="menu" aria-expanded="false" aria-controls="menu">☰</button>
+        <div class="menu" id="menu" role="menu" hidden>
+          <button role="menuitem" id="homeBtn">Home</button>
+          <button role="menuitem" data-open="rulesModal">How to play</button>
+          <button role="menuitem" data-open="boardModal">Leaderboard</button>
+          <button role="menuitem" data-open="settingsModal">Settings</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="hp" id="hp">
+    <div class="bar"><div class="fill" id="hpFill"></div></div>
+    <div class="shield" id="shield" hidden>Shield</div>
+    <div class="hpnum" id="hpNum"></div>
+  </div>
+
+  <div class="bar-row">
+    <div class="pile"><div class="deck" id="deck" role="img"></div><span id="roomNum"></span></div>
+    <button class="btn" id="avoid">Run</button>
+  </div>
+  <div class="room" id="room"></div>
+
+  <div class="weapon" id="weapon" role="group"></div>
+</div>
+
+<div class="overlay" id="endModal" role="dialog" aria-modal="true" aria-labelledby="endTitle">
+  <div class="modal">
+    <h3 id="endTitle"></h3>
+    <div class="score" id="endScore"></div>
+    <p id="endText"></p>
+    <div id="endBoard"></div>
+    <div class="center"><button class="btn" id="toHome">Home</button><button class="btn primary" id="again">Play again</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="boardModal" role="dialog" aria-modal="true" aria-labelledby="boardTitle">
+  <div class="modal">
+    <button class="icon close" data-close aria-label="Close">×</button>
+    <h3 id="boardTitle">Leaderboard</h3>
+    <div class="modes" id="boardPick" role="group" aria-label="Game mode"></div>
+    <div id="boardBody"></div>
+  </div>
+</div>
+
+<div class="overlay" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div class="modal">
+    <button class="icon close" data-close aria-label="Close">×</button>
+    <h3 id="settingsTitle">Settings</h3>
+    <div class="setting"><span>Sound</span><button class="btn" id="soundToggle" role="switch"></button></div>
+    <div class="setting"><span>Leaderboard</span><button class="btn danger" id="clearScores">Clear scores</button></div>
+    <dl class="keys" aria-label="Keyboard shortcuts">
+      <dt>Play a card</dt><dd>1–4</dd>
+      <dt>Fight with your fist</dt><dd>Shift + 1–4</dd>
+      <dt>Run</dt><dd>R</dd>
+      <dt>New game</dt><dd>N</dd>
+    </dl>
+  </div>
+</div>
+
+<div class="overlay" id="rulesModal" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+  <div class="modal">
+    <button class="icon close" data-close aria-label="Close">×</button>
+    <h3 id="rulesTitle">How to play</h3>
+    <div class="how" id="howCards"></div>
+    <p class="how-text" id="howText" aria-live="polite"></p>
+    <div class="how-nav">
+      <button class="btn" id="howBack">Back</button>
+      <span id="howCount"></span>
+      <button class="btn primary" id="howNext">Next</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const SUIT = {S:'♠\uFE0E', C:'♣\uFE0E', D:'♦\uFE0E', H:'♥\uFE0E'};   // \uFE0E: text, not emoji
+const FACE = {11:'J', 12:'Q', 13:'K', 14:'A'};
+const MAX_HP = 20, BOARD_SIZE = 10, LEAVE_MS = 300;
+const $ = id => document.getElementById(id);
+
+/* ---------- game modes ---------- */
+const STREAK = 3, STREAK_HEAL = 3;   // Horde: every 3rd kill with one blade heals 3
+const MODES = {
+  standard: {name: 'Standard', text: 'The classic dungeon.', fan: [{s: 'D', v: 10}, {s: 'S', v: 14}, {s: 'H', v: 10}]},
+  jokers: {name: 'Jokers', text: 'Four extra cards hide in the deck: jokers, each with its own trick.', fan: [{s: 'S', v: 14}, {s: 'J', v: 0}, {s: 'H', v: 10}]},
+  horde: {name: 'Horde', text: 'Ten more small monsters, and a blade that feeds on long kill streaks.', fan: [{s: 'S', v: 3}, {s: 'C', v: 14}, {s: 'S', v: 6}]}
+};
+// A joker's v is its place in this list. useful: would playing it do anything now?
+const JOKERS = [
+  {name: 'Sharpen', text: 'Your blade works on any monster again', useful: () => !!G.weapon && G.lastKill !== null},
+  {name: 'Banish', text: 'Removes the strongest monster in the room', useful: () => G.room.some(c => kind(c) === 'monster')},
+  {name: 'Shield', text: 'Blocks all damage from your next hit', useful: () => true},
+  {name: 'Flip', text: 'Monsters in the room become potions, potions become monsters', useful: () => G.room.some(c => 'SCH'.includes(c.s))}
+];
+const savedMode = localStorage.getItem('delve-mode');
+let mode = Object.hasOwn(MODES, savedMode) ? savedMode : 'standard';
+
+const games = {};      // the current run of each mode, so switching modes loses nothing
+let G, busy = false;   // G: the run on screen. busy: a card animation is playing
+
+/* ---------- leaderboard (this device only) ---------- */
+const Store = {
+  key: m => m === 'standard' ? 'delve-board' : 'delve-board-' + m,
+  board(m){
+    try { const b = JSON.parse(localStorage.getItem(this.key(m)) || '[]'); return Array.isArray(b) ? b : []; }
+    catch { return []; }
+  },
+  add(m, entry){   // returns the entry's index, or -1 if it isn't in the top 10
+    const b = this.board(m);
+    b.push(entry);
+    b.sort((x, y) => y.score - x.score || x.date - y.date);
+    const kept = b.slice(0, BOARD_SIZE);
+    localStorage.setItem(this.key(m), JSON.stringify(kept));
+    return kept.indexOf(entry);
+  },
+  clear(){ Object.keys(MODES).forEach(m => localStorage.removeItem(this.key(m))); }
+};
+
+/* ---------- sound: synthesized with Web Audio ---------- */
+const Sound = {
+  ctx: null, master: null, noiseBuf: null,
+  muted: localStorage.getItem('delve-muted') === '1',
+  init(){
+    if (this.ctx){ if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = this.muted ? 0 : 0.6;
+    this.master.connect(this.ctx.destination);
+    const len = this.ctx.sampleRate * 1.5;
+    this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = this.noiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  },
+  setMuted(m){
+    this.muted = m;
+    localStorage.setItem('delve-muted', m ? '1' : '0');
+    if (this.master) this.master.gain.value = m ? 0 : 0.6;
+  },
+  ok(){ return this.ctx && !this.muted; },
+  env(g, t, vol, dur, attack = .005){
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  },
+  tone({f, f2, dur = .2, type = 'sine', vol = .3, at = 0, attack}){
+    const t = this.ctx.currentTime + at;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f, t);
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    this.env(g, t, vol, dur, attack);
+    o.connect(g).connect(this.master);
+    o.start(t); o.stop(t + dur + .05);
+  },
+  noise({dur = .1, vol = .3, at = 0, type = 'bandpass', f = 2000, f2, q = 1, attack}){
+    const t = this.ctx.currentTime + at;
+    const s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf;
+    const fl = this.ctx.createBiquadFilter(); fl.type = type; fl.Q.value = q;
+    fl.frequency.setValueAtTime(f, t);
+    if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    const g = this.ctx.createGain();
+    this.env(g, t, vol, dur, attack);
+    s.connect(fl).connect(g).connect(this.master);
+    s.start(t, Math.random() * .3); s.stop(t + dur + .05);
+  },
+  flip(at = 0){ if (!this.ok()) return;
+    this.noise({dur: .07, vol: .35, at, f: 3200, q: .7});
+    this.tone({f: 1800, f2: 900, dur: .03, type: 'triangle', vol: .05, at}); },
+  equip(){ if (!this.ok()) return;
+    this.noise({dur: .2, vol: .14, type: 'highpass', f: 1200, f2: 6000});
+    this.tone({f: 1250, dur: .55, type: 'triangle', vol: .12, at: .1});
+    this.tone({f: 1875, dur: .4, vol: .05, at: .1}); },
+  drink(){ if (!this.ok()) return;
+    [0, .09, .18, .28].forEach((at, i) => this.tone({f: 300 + i * 120, f2: 620 + i * 170, dur: .09, vol: .18, at})); },
+  wasted(){ if (!this.ok()) return;
+    this.tone({f: 440, f2: 200, dur: .4, type: 'triangle', vol: .12}); },
+  slash(){ if (!this.ok()) return;
+    this.noise({dur: .16, vol: .3, type: 'highpass', f: 700, f2: 5000});
+    this.tone({f: 900, f2: 240, dur: .12, type: 'sawtooth', vol: .05}); },
+  clink(){ if (!this.ok()) return;
+    this.tone({f: 2200, dur: .3, type: 'triangle', vol: .1, at: .06});
+    this.tone({f: 3300, dur: .22, vol: .05, at: .06}); },
+  hit(dmg, at = 0){ if (!this.ok()) return;
+    const v = Math.min(.6, .15 + dmg * .03);
+    this.tone({f: 150, f2: 45, dur: .35, vol: v, at});
+    this.noise({dur: .22, vol: v * .6, type: 'lowpass', f: 700, at}); },
+  joker(){ if (!this.ok()) return;
+    [880, 1175, 988, 1480].forEach((f, i) => this.tone({f, dur: .22, type: 'triangle', vol: .12, at: i * .07})); },
+  avoid(){ if (!this.ok()) return;
+    this.noise({dur: .5, vol: .22, f: 350, f2: 2600, q: 2, attack: .15}); },
+  win(){ if (!this.ok()) return;
+    [523, 659, 784, 1047].forEach((f, i) => this.tone({f, dur: i === 3 ? .9 : .4, type: 'triangle', vol: .18, at: i * .13})); },
+  lose(){ if (!this.ok()) return;
+    this.tone({f: 220, f2: 70, dur: 1.4, type: 'sawtooth', vol: .08});
+    this.tone({f: 110, f2: 38, dur: 1.7, vol: .3});
+    this.noise({dur: 1.1, vol: .14, type: 'lowpass', f: 300}); }
+};
+// browsers only allow audio after a user gesture
+document.addEventListener('pointerdown', () => Sound.init(), {capture: true});
+document.addEventListener('keydown', () => Sound.init(), {capture: true});
+
+/* ---------- rules ---------- */
+function shuffle(a){
+  for (let i = a.length - 1; i > 0; i--){
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function buildDeck(m){
+  const d = [];
+  let id = 0;
+  for (const s of ['S','C']) for (let v = 2; v <= 14; v++) d.push({s, v, id: id++});
+  for (const s of ['D','H']) for (let v = 2; v <= 10; v++) d.push({s, v, id: id++});
+  if (m === 'jokers') JOKERS.forEach((_, v) => d.push({s: 'J', v, id: id++}));
+  if (m === 'horde') for (const s of ['S','C']) for (let v = 2; v <= 6; v++) d.push({s, v, id: id++});
+  return shuffle(d);
+}
+
+const kind = c => c.s === 'D' ? 'weapon' : c.s === 'H' ? 'potion' : c.s === 'J' ? 'joker' : 'monster';
+// drawing on the card: monsters look more dangerous as their value rises
+const art = c => kind(c) === 'weapon' ? 'sword' : kind(c) === 'potion' ? 'potion' : kind(c) === 'joker' ? 'joker'
+  : c.v <= 5 ? 'slime' : c.v <= 8 ? 'bat' : c.v <= 10 ? 'ghost' : c.v <= 13 ? 'skull' : 'demon';
+
+function newGame(){
+  G = games[mode] = {
+    mode, shield: false, deck: buildDeck(mode), room: [], hp: MAX_HP, weapon: null, lastKill: null, slain: [],
+    avoidedLast: false, played: 0, potionUsed: false, roomNo: 0,
+    over: false, lastPlayed: null, fresh: new Set(), justEquipped: false, result: null
+  };
+  busy = false;
+  closeModals();
+  deal();
+  render();
+}
+
+function deal(){
+  G.fresh = new Set();
+  while (G.room.length < 4 && G.deck.length){
+    const c = G.deck.shift();
+    G.room.push(c);
+    G.fresh.add(c.id);
+  }
+  G.played = 0;
+  G.potionUsed = false;
+  G.roomNo++;
+}
+
+function weaponUsable(c){
+  return !!G.weapon && (G.lastKill === null || c.v < G.lastKill || (G.mode === 'horde' && c.v === G.lastKill));
+}
+
+const rawDamage = (c, how) => how === 'weapon' ? Math.max(0, c.v - G.weapon.v) : c.v;
+
+// How fighting a monster changes your health, counting the shield and the Horde streak
+function fightDelta(c, how){
+  const dmg = G.shield ? 0 : rawDamage(c, how);
+  const heal = G.mode === 'horde' && how === 'weapon' && (G.slain.length + 1) % STREAK === 0 ? STREAK_HEAL : 0;
+  return Math.min(MAX_HP, G.hp - dmg + heal) - G.hp;
+}
+
+// The joker itself has already left the room
+function playJoker(v){
+  const name = JOKERS[v].name;
+  if (name === 'Sharpen') G.lastKill = null;
+  else if (name === 'Shield') G.shield = true;
+  else if (name === 'Banish'){
+    const m = G.room.filter(c => kind(c) === 'monster').sort((a, b) => b.v - a.v)[0];
+    if (m) G.room.splice(G.room.indexOf(m), 1);
+  } else {
+    for (const c of G.room){
+      const k = kind(c);
+      if (k !== 'monster' && k !== 'potion') continue;
+      c.s = k === 'monster' ? 'H' : 'S';
+      G.fresh.add(c.id);   // turns over on screen
+    }
+  }
+}
+
+function canAvoid(){
+  return !G.over && G.played === 0 && !G.avoidedLast && G.room.length === 4 && G.deck.length > 0;
+}
+
+function avoid(){
+  if (!canAvoid()) return;
+  G.deck.push(...shuffle(G.room));
+  G.room = [];
+  G.avoidedLast = true;
+  deal();
+  render();
+}
+
+// Applies a card and plays its sound; returns the health change. The caller renders.
+function play(id, how){
+  if (G.over) return 0;
+  const i = G.room.findIndex(c => c.id === id);
+  if (i < 0) return 0;
+  const c = G.room.splice(i, 1)[0];
+  G.fresh = new Set();
+  const before = G.hp;
+  const k = kind(c);
+
+  if (k === 'weapon'){
+    G.weapon = c; G.lastKill = null; G.slain = []; G.justEquipped = true;
+    Sound.equip();
+  } else if (k === 'potion'){
+    if (G.potionUsed) Sound.wasted();
+    else { G.hp = Math.min(MAX_HP, G.hp + c.v); G.potionUsed = true; Sound.drink(); }
+  } else if (k === 'joker'){
+    if (JOKERS[c.v].useful()) Sound.joker(); else Sound.wasted();
+    playJoker(c.v);
+  } else {
+    if (how !== 'weapon' || !weaponUsable(c)) how = 'fists';
+    const raw = rawDamage(c, how), delta = fightDelta(c, how);
+    if (how === 'weapon'){
+      G.lastKill = c.v;
+      G.slain.push(c); G.justSlain = true;
+      Sound.slash();
+    }
+    if (raw && !G.shield) Sound.hit(raw, how === 'weapon' ? .08 : 0); else Sound.clink();
+    if (raw) G.shield = false;
+    G.hp += delta;
+  }
+
+  G.lastPlayed = c;
+  G.played++;
+  const delta = Math.max(0, G.hp) - before;
+
+  if (G.hp <= 0) end(false);
+  else if (!G.room.length && !G.deck.length) end(true);
+  else if (G.room.length <= 1 && G.deck.length){ G.avoidedLast = false; deal(); }
+  return delta;
+}
+
+const remainingMonsters = () =>
+  [...G.deck, ...G.room].filter(c => kind(c) === 'monster').reduce((s, c) => s + c.v, 0);
+
+function end(won){
+  G.over = true;
+  let score = won ? G.hp : G.hp - remainingMonsters();
+  if (won && G.hp === MAX_HP && kind(G.lastPlayed) === 'potion') score += G.lastPlayed.v;
+  // saved straight away: just the points and when
+  const rank = Store.add(G.mode, {score, date: Date.now()});
+  G.result = {score, won, rank};
+  setTimeout(() => won ? Sound.win() : Sound.lose(), 350);
+  const g = G;
+  setTimeout(() => { if (G === g && !$('game').hidden) showEnd(); }, 700);
+}
+
+/* ---------- end screen + leaderboard ---------- */
+function showEnd(){
+  const r = G.result;
+  $('endTitle').textContent = r.won ? 'You escaped' : 'You died';
+  $('endScore').textContent = r.score;
+  $('endText').textContent = `${MODES[G.mode].name}, ` + (r.won ? `in ${G.roomNo} rooms` : `in room ${G.roomNo}`);
+  $('endBoard').innerHTML = boardHTML(G.mode, r.rank);
+  openModal('endModal');
+  $('again').focus();
+}
+
+const fmtDate = t => new Date(t).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'});
+
+function boardHTML(m, highlight){
+  const b = Store.board(m);
+  if (!b.length) return '<p>No scores yet.</p>';
+  return '<table class="board">' + b.map((e, i) =>
+    `<tr class="${i === highlight ? 'me' : ''}"><td>${i + 1}</td><td>${fmtDate(e.date)}</td><td>${e.score}</td></tr>`
+  ).join('') + '</table>';
+}
+
+function openModal(id){ closeModals(); $(id).classList.add('show'); }
+function closeModals(){ document.querySelectorAll('.overlay.show').forEach(o => o.classList.remove('show')); }
+const modalOpen = () => !!document.querySelector('.overlay.show');
+
+/* ---------- rendering ---------- */
+function cardHTML(c, cls = '', delay = 0){
+  const ends = kind(c) === 'joker' ? '<span>★</span>' : `<span>${FACE[c.v] || c.v}</span><i>${SUIT[c.s]}</i>`;
+  return `<div class="card ${kind(c)}-card${cls ? ' ' + cls : ''}" style="--d:${delay}ms">
+    <div class="inner">
+      <div class="side front">
+        <div class="ends">${ends}</div>
+        <svg class="art" aria-hidden="true"><use href="#art-${art(c)}"/></svg>
+        <div class="ends flip" aria-hidden="true">${ends}</div>
+      </div>
+      <div class="side back"></div>
+    </div>
+  </div>`;
+}
+
+const costHTML = d => d < 0 ? `<span class="dmg">−${-d}</span>` : `<span class="good">${d ? '+' + d : 0}</span>`;
+const costText = d => d > 0 ? `heals ${d}` : `costs ${-d}`;
+
+// The buttons lying over a card, and the line under it saying what playing it does
+function slotHTML(c, cls, delay){
+  const k = kind(c), off = G.over ? ' disabled' : '';
+  const name = k === 'joker' ? `${JOKERS[c.v].name} joker` : `${FACE[c.v] || c.v}${SUIT[c.s]} ${k}`;
+  const btn = (attrs, label) => `<button class="play" ${attrs} aria-label="${name}, ${label}"${off}></button>`;
+  let over, cost;
+  if (k === 'weapon'){
+    cost = 'Equip';
+    over = btn(`data-id="${c.id}" data-mode="take"`, 'equip');
+  } else if (k === 'potion'){
+    const heal = Math.min(MAX_HP, G.hp + c.v) - G.hp;
+    cost = G.potionUsed ? 'Wasted' : `<span class="good">+${heal}</span>`;
+    over = btn(`data-id="${c.id}" data-mode="drink"`, G.potionUsed ? 'wasted' : `heal ${heal}`);
+  } else if (k === 'joker'){
+    const j = JOKERS[c.v], useful = j.useful();
+    cost = useful ? `<span class="useful">${j.name}</span>` : j.name;
+    over = btn('data-choose aria-expanded="false"', j.text + (useful ? '' : ', no effect now')) +
+      `<div class="choice"><button class="pick joker" data-id="${c.id}" data-mode="joker"${off}>${j.text}${useful ? '' : ' (no effect now)'}</button></div>`;
+  } else if (weaponUsable(c)){
+    const blade = fightDelta(c, 'weapon'), fist = fightDelta(c, 'fists');
+    const pick = (how, label, d) => `<button class="pick" data-id="${c.id}" data-mode="${how}"${off}>${label}${costHTML(d)}</button>`;
+    cost = `${costHTML(blade)} or ${costHTML(fist)}`;
+    over = btn('data-choose aria-expanded="false"', `blade ${costText(blade)}, fist ${costText(fist)}`) +
+      `<div class="choice" role="group" aria-label="Fight with">${pick('weapon', 'Blade', blade)}${pick('fists', 'Fist', fist)}</div>`;
+  } else {
+    const fist = fightDelta(c, 'fists');
+    cost = costHTML(fist);
+    over = btn(`data-id="${c.id}" data-mode="fists"`, `fist ${costText(fist)}`);
+  }
+  return `<div class="slot"><div class="tap">${cardHTML(c, cls, delay)}${over}</div><div class="cost">${cost}</div></div>`;
+}
+
+function floatNum(delta){
+  if (!delta) return;
+  const s = document.createElement('span');
+  s.className = 'float ' + (delta < 0 ? 'dmg' : 'heal');
+  s.textContent = (delta > 0 ? '+' : '−') + Math.abs(delta);
+  $('hp').appendChild(s);
+  setTimeout(() => s.remove(), 900);
+}
+
+function render(delta){
+  const hp = Math.max(0, G.hp);
+  $('hpFill').style.width = hp / MAX_HP * 100 + '%';
+  $('hpNum').textContent = hp;
+  if (delta < 0){ $('hp').classList.remove('shake'); void $('hp').offsetWidth; $('hp').classList.add('shake'); }
+  floatNum(delta);
+  $('shield').hidden = !G.shield;
+
+  $('roomNum').textContent = `Room ${G.roomNo}` + (G.mode === 'standard' ? '' : ` · ${MODES[G.mode].name}`);
+  const left = G.deck.length, layers = Math.min(4, Math.max(1, Math.ceil(left / 10)));
+  $('deck').className = left ? 'deck' : 'deck none';
+  $('deck').setAttribute('aria-label', `${left} cards left`);
+  $('deck').title = `${left} cards left`;
+  $('deck').innerHTML = Array.from({length: layers}, (_, i) => {
+    const d = (layers - 1 - i) * 2;   // the last one is on top
+    return `<i style="transform:translate(${d}px,${d}px)">${d ? '' : left}</i>`;
+  }).join('');
+  $('avoid').disabled = !canAvoid();
+
+  let dealt = 0;
+  const slots = G.room.map(c => {
+    let cls = '', delay = 0;
+    if (G.fresh.has(c.id)){
+      cls = 'flip-in'; delay = dealt++ * 110;
+      Sound.flip(delay / 1000 + .28);   // as the card turns over
+    }
+    return slotHTML(c, cls, delay);
+  });
+  G.fresh = new Set();
+  while (slots.length < 4) slots.push('<div class="slot"><div class="empty"></div></div>');
+  $('room').innerHTML = slots.join('');
+
+  // weapon, with the monsters it has slain stacked beside it (newest on top)
+  const slain = G.slain || [];
+  $('weapon').innerHTML = G.weapon
+    ? cardHTML(G.weapon, G.justEquipped ? 'arrive' : '') +
+      `<div class="slain">${slain.map((c, i) =>
+        cardHTML(c, G.justSlain && i === slain.length - 1 ? 'arrive' : '')).join('')}</div>`
+    : '<div class="empty"></div>';
+  $('weapon').setAttribute('aria-label', !G.weapon ? 'No weapon'
+    : `Weapon ${G.weapon.v}` + (G.lastKill === null ? ', works on any monster'
+      : `, last kill ${G.lastKill}: only hits ${G.mode === 'horde' ? 'equal or ' : ''}weaker monsters`));
+  G.justEquipped = G.justSlain = false;
+  fit();
+}
+
+/* Phones: fill the free space with the room. Try one row of 4 and a 2x2 grid
+   and keep whichever gives bigger cards. Cards always keep the playing-card
+   shape (5:7). Every slot has one line of text under the card. */
+const GAP = 8, COST = 26;   // COST: the line under a card, with its gap
+function fit(){
+  const room = $('room');
+  if ($('game').hidden) return;          // re-fitted when the game is shown
+  if (innerWidth > 600){
+    room.classList.remove('fitted');
+    ['--cols', '--cw', '--ch'].forEach(p => room.style.removeProperty(p));
+    return;
+  }
+  const W = room.clientWidth, H = room.clientHeight;
+  let best = null;
+  for (const [cols, rows] of [[4, 1], [2, 2]]){
+    const perRow = (H - (rows - 1) * GAP) / rows - COST;
+    const w = Math.min((W - (cols - 1) * GAP) / cols, perRow / 1.4);
+    if (w > 0 && (!best || w > best.w)) best = {cols, rows, w, h: w * 1.4};
+  }
+  if (!best) best = {cols: 4, rows: 1, w: (W - 3 * GAP) / 4, h: (W - 3 * GAP) / 4 * 1.4};   // tiny screens: scroll
+  room.classList.add('fitted');
+  room.style.setProperty('--cols', best.cols);
+  room.style.setProperty('--cw', Math.floor(best.w) + 'px');
+  room.style.setProperty('--ch', Math.floor(best.h) + 'px');
+}
+addEventListener('resize', fit);
+if (window.visualViewport) visualViewport.addEventListener('resize', fit);
+
+/* ---------- input ---------- */
+function lock(){
+  busy = true;
+  $('room').querySelectorAll('button').forEach(x => x.disabled = true);
+  $('avoid').disabled = true;
+}
+
+// Open the blade/fist choice on one card, or close it with no argument
+function choose(slot){
+  $('room').querySelectorAll('.choosing').forEach(x => {
+    x.classList.remove('choosing');
+    x.querySelector('.play').setAttribute('aria-expanded', false);
+  });
+  if (!slot) return;
+  slot.classList.add('choosing');
+  slot.querySelector('.play').setAttribute('aria-expanded', true);
+  slot.querySelector('.pick').focus();
+}
+
+function resolve(b){
+  if (!b || b.disabled || busy || G.over) return;
+  const id = Number(b.dataset.id);
+  const k = kind(G.room.find(x => x.id === id));
+  const card = b.closest('.slot').querySelector('.card');
+  choose();
+  lock();
+  card.classList.remove('flip-in');
+  card.classList.add(k === 'monster' ? 'leave-hit' : k !== 'weapon' ? 'leave-up' : 'leave-down');
+  const g = G, before = [...G.room];
+  const delta = play(id, b.dataset.mode);   // sound now, with the animation
+  before.forEach((c, i) => {   // a banished monster leaves along with the joker
+    if (c.id !== id && !G.room.includes(c)) $('room').children[i].querySelector('.card').classList.add('leave-hit');
+  });
+  setTimeout(() => { busy = false; if (G === g) render(delta); }, LEAVE_MS);
+}
+
+function tryAvoid(){
+  if (!canAvoid() || busy) return;
+  choose();
+  lock();
+  Sound.avoid();
+  const g = G;
+  const cards = $('room').querySelectorAll('.card');
+  cards.forEach((el, i) => {
+    el.classList.remove('flip-in');
+    el.style.setProperty('--d', i * 60 + 'ms');
+    el.classList.add('flip-out');
+  });
+  setTimeout(() => { busy = false; if (G === g) avoid(); }, 400 + cards.length * 60);
+}
+
+$('room').addEventListener('click', e => {
+  const b = e.target.closest('.play, .pick');
+  if (b && 'choose' in b.dataset){ if (!busy) choose(b.closest('.slot')); }
+  else resolve(b);
+});
+// a tap anywhere else puts the choice away
+document.addEventListener('click', e => { if (!e.target.closest('.tap')) choose(); });
+$('avoid').addEventListener('click', tryAvoid);
+$('newGame').addEventListener('click', newGame);
+
+/* ---------- screens: home <-> game ---------- */
+function showHome(){
+  closeModals(); setMenu(false);
+  $('game').hidden = true; $('home').hidden = false;
+  renderHome();
+  $('playBtn').focus();
+}
+const pickerHTML = on => Object.entries(MODES).map(([m, {name}]) =>
+  `<button class="btn" data-pick="${m}" aria-pressed="${m === on}">${name}</button>`).join('');
+// buttons are redrawn on a press, so focus goes back to the pressed one
+function onPick(el, fn){
+  el.addEventListener('click', e => {
+    const b = e.target.closest('[data-pick]');
+    if (!b) return;
+    fn(b.dataset.pick);
+    el.querySelector('[aria-pressed="true"]').focus();
+  });
+}
+function renderHome(){
+  $('modePick').innerHTML = pickerHTML(mode);
+  $('modeText').textContent = MODES[mode].text;
+  $('fan').innerHTML = MODES[mode].fan.map(c => cardHTML(c)).join('');
+  const inProgress = !!games[mode] && !games[mode].over;
+  $('playBtn').textContent = inProgress ? 'Continue' : 'Play';
+  $('newFromHome').hidden = !inProgress;
+  const top = Store.board(mode)[0];
+  $('best').textContent = top ? `Best ${top.score}` : '';
+}
+onPick($('modePick'), m => { mode = m; localStorage.setItem('delve-mode', m); renderHome(); });
+function showGame(fresh){
+  closeModals();
+  $('home').hidden = true; $('game').hidden = false;
+  G = games[mode];
+  if (fresh || !G || G.over) newGame(); else render();
+  fit();
+}
+$('playBtn').addEventListener('click', () => showGame(false));
+$('newFromHome').addEventListener('click', () => showGame(true));
+$('again').addEventListener('click', () => showGame(true));
+$('toHome').addEventListener('click', showHome);
+$('homeBtn').addEventListener('click', showHome);
+
+/* ---------- how to play: pages of example cards, for the chosen mode ---------- */
+let howPage = 0;
+function howPages(){
+  let n = 0;   // cards on a page turn over one after another
+  const card = (s, v) => cardHTML({s, v}, 'flip-in', n++ * 90);
+  const slot = (s, v, label, cls = '') => `<div class="slot ${cls}">${card(s, v)}<div class="cost">${label}</div></div>`;
+  const stack = (weapon, ...slain) =>
+    `<div class="stack">${card('D', weapon)}<div class="slain">${slain.map(v => card('S', v)).join('')}</div></div>`;
+  const trick = v => `<div class="trick">${card('J', v)}<b>${JOKERS[v].name}</b>${JOKERS[v].text}</div>`;
+  const horde = mode === 'horde';
+  const pages = [
+    [() => slot('C', 5, 'Played', 'gone') + slot('D', 7, 'Played', 'gone') + slot('H', 4, 'Played', 'gone') + slot('S', 9, 'Stays'),
+      'Each room has 4 cards. Tap 3 to play them. The last one stays for the next room.'],
+    [() => slot('S', 11, costHTML(-11)) + slot('C', 12, costHTML(-12)) + slot('S', 13, costHTML(-13)) + slot('C', 14, costHTML(-14)),
+      `Black cards are monsters. They hit for their value, and you have ${MAX_HP} health.`],
+    [() => slot('D', 7, 'Equip') + slot('S', 10, `${costHTML(-3)} or ${costHTML(-10)}`),
+      'Diamonds are weapons. Their value comes off each hit. You can still choose your fist.'],
+    [() => stack(7, 10) + slot('C', horde ? 10 : 8, 'Blade') + slot('C', 12, 'Fist only'),
+      horde ? 'After a kill, a weapon only works on monsters equal to that one or weaker.'
+        : 'After a kill, a weapon only works on monsters weaker than that one.'],
+    [() => slot('H', 6, costHTML(6)) + slot('H', 4, 'Wasted'),
+      'Hearts are potions. Only the first one in each room heals.']
+  ];
+  if (mode === 'jokers') [[0, 1], [2, 3]].forEach(pair =>
+    pages.push([() => pair.map(trick).join(''), 'Each joker has its own trick, and counts as a card you play.']));
+  if (horde) pages.push([() => stack(7, 10, 6, 4) + `<div class="slot"><div class="score">${costHTML(STREAK_HEAL)}</div></div>`,
+    `Every ${STREAK}rd kill with the same weapon heals ${STREAK_HEAL}.`]);
+  pages.push(
+    [() => slot('S', 13, '') + slot('C', 14, '') + slot('S', 12, '') + slot('C', 11, ''),
+      'Bad room? Run before you play a card. You can’t run from two rooms in a row.'],
+    [() => '<div class="slot"><div class="empty"></div><div class="cost">No cards</div></div><div class="slot"><div class="score">12</div><div class="cost">Health</div></div>',
+      'Clear every card to win. Your score is the health you have left.']
+  );
+  return pages;
+}
+function showHow(page){
+  const pages = howPages();
+  howPage = Math.max(0, Math.min(pages.length - 1, page));
+  const [cards, text] = pages[howPage];
+  $('howCards').innerHTML = cards();
+  $('howText').innerHTML = text;
+  $('howCount').textContent = `${howPage + 1} / ${pages.length}`;
+  $('howBack').style.visibility = howPage ? '' : 'hidden';
+  $('howNext').textContent = howPage === pages.length - 1 ? 'Done' : 'Next';
+  if (!howPage) $('howNext').focus();   // Back has just gone
+}
+$('howBack').addEventListener('click', () => showHow(howPage - 1));
+$('howNext').addEventListener('click', () => $('howNext').textContent === 'Done' ? closeModals() : showHow(howPage + 1));
+
+/* windows opened from the home screen or the menu */
+function renderSettings(){
+  $('soundToggle').textContent = Sound.muted ? 'Off' : 'On';
+  $('soundToggle').setAttribute('aria-checked', !Sound.muted);
+}
+function renderBoard(m){
+  $('boardPick').innerHTML = pickerHTML(m);
+  $('boardBody').innerHTML = boardHTML(m, -1);
+}
+onPick($('boardPick'), renderBoard);
+function openPanel(id){
+  setMenu(false);
+  if (id === 'boardModal') renderBoard(mode);
+  if (id === 'settingsModal') renderSettings();
+  openModal(id);
+  if (id === 'rulesModal') showHow(0);
+}
+document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => openPanel(b.dataset.open)));
+$('soundToggle').addEventListener('click', () => { Sound.setMuted(!Sound.muted); renderSettings(); });
+$('clearScores').addEventListener('click', () => {
+  if (!confirm('Clear all saved scores in every mode? This cannot be undone.')) return;
+  Store.clear();
+  $('best').textContent = '';
+});
+/* menu */
+function setMenu(open){
+  $('menu').hidden = !open;
+  $('menuBtn').setAttribute('aria-expanded', open);
+  if (open) $('menu').querySelector('button').focus();
+}
+$('menuBtn').addEventListener('click', e => { e.stopPropagation(); setMenu($('menu').hidden); });
+// a tap outside an open menu only closes it, so it can't also play a card
+document.addEventListener('click', e => {
+  if ($('menu').hidden || e.target.closest('.menu-wrap')) return;
+  e.stopPropagation(); e.preventDefault();
+  setMenu(false);
+}, true);
+document.querySelectorAll('.overlay').forEach(o => o.addEventListener('click', e => {
+  if (o.id !== 'endModal' && (e.target === o || e.target.closest('[data-close]'))) closeModals();
+}));
+
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target instanceof Element && e.target.matches('input')) return;
+  const endOpen = $('endModal').classList.contains('show');
+  if (e.key === 'Escape' && !$('menu').hidden){ setMenu(false); $('menuBtn').focus(); return; }
+  if (e.key === 'Escape' && !endOpen){
+    const open = !modalOpen() && $('room').querySelector('.choosing .play');
+    choose(); closeModals();
+    if (open) open.focus();
+    return;
+  }
+  if ($('rulesModal').classList.contains('show') && /^Arrow(Left|Right)$/.test(e.key)){
+    showHow(howPage + (e.key === 'ArrowRight' ? 1 : -1));
+    return;
+  }
+  if ($('game').hidden) return;          // game keys only while playing
+  if (e.code === 'KeyN'){ newGame(); return; }
+  if (modalOpen() || !$('menu').hidden) return;
+  if (e.code === 'KeyR'){ tryAvoid(); return; }
+  const m = /^Digit([1-4])$/.exec(e.code);
+  const slot = m && $('room').children[Number(m[1]) - 1];
+  if (!slot) return;
+  const b = e.shiftKey ? slot.querySelector('[data-mode="fists"]') : slot.querySelector('[data-mode]:not(:disabled)');
+  if (b){ e.preventDefault(); resolve(b); }
+});
+
+showHome();
+</script>
+</body>
+</html>
