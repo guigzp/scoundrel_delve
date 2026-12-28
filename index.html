@@ -142,14 +142,14 @@
   .how{--wc:min(72px, 17vw); display:flex; justify-content:center; align-items:center; gap:8px; min-height:200px}
   .how .slot{width:var(--wc)}
   .how .card{width:var(--wc); flex:none}
-  .how .cost{font-size:14px; display:flex; justify-content:center; gap:4px}
-  .how .stack{display:flex; margin-right:8px; padding-bottom:26px}
-  .how .gone{opacity:.35}
-  .how .empty{border-color:var(--muted)}
+  .how .cost{height:40px; margin:0 -8px; font-size:14px}   /* two lines, a little wider than the card */
+  .how .slot.stack{width:calc(var(--wc) * (1 + .38 * var(--kills))); margin-right:8px}
+  .how .stack .tap{display:flex}
+  .how .small{--wc:min(60px, 12.5vw)}
   .how .score{line-height:calc(var(--wc) * 1.4); color:var(--gold)}
   .how .trick{flex:1; display:flex; flex-direction:column; align-items:center; align-self:flex-start; gap:6px; text-align:center; font-size:14px; line-height:1.35; color:var(--muted)}
   .how .trick b{font-weight:normal; font-size:16px; color:var(--gold)}
-  .modal .how-text{min-height:4.2em; margin:8px 0 12px; font-size:16px; line-height:1.4; color:var(--text)}
+  .modal .how-text{min-height:7em; margin:8px 0 12px; font-size:16px; line-height:1.4; color:var(--text)}
   .how-nav{display:flex; justify-content:space-between; align-items:center; color:var(--muted); font-size:14px}
   .how-nav .btn{min-width:84px; padding:10px 14px; color:var(--text)}
   .how-nav .btn.primary{font-size:14px; color:var(--gold)}
@@ -303,7 +303,7 @@
     <div class="setting"><span>Leaderboard</span><button class="btn danger" id="clearScores">Clear scores</button></div>
     <dl class="keys" aria-label="Keyboard shortcuts">
       <dt>Play a card</dt><dd>1–4</dd>
-      <dt>Fight with your fist</dt><dd>Shift + 1–4</dd>
+      <dt>Fight with your fists</dt><dd>Shift + 1–4</dd>
       <dt>Run</dt><dd>R</dd>
       <dt>New game</dt><dd>N</dd>
     </dl>
@@ -331,15 +331,15 @@ const MAX_HP = 20, BOARD_SIZE = 10, LEAVE_MS = 300;
 const $ = id => document.getElementById(id);
 
 /* ---------- game modes ---------- */
-const STREAK = 3, STREAK_HEAL = 3;   // Horde: every 3rd kill with one blade heals 3
+const STREAK = 3, STREAK_HEAL = 3;   // Horde: every 3rd kill with one weapon heals 3
 const MODES = {
   standard: {name: 'Standard', text: 'The classic dungeon.', fan: [{s: 'D', v: 10}, {s: 'S', v: 14}, {s: 'H', v: 10}]},
   jokers: {name: 'Jokers', text: 'Four extra cards hide in the deck: jokers, each with its own trick.', fan: [{s: 'S', v: 14}, {s: 'J', v: 0}, {s: 'H', v: 10}]},
-  horde: {name: 'Horde', text: 'Ten more small monsters, and a blade that feeds on long kill streaks.', fan: [{s: 'S', v: 3}, {s: 'C', v: 14}, {s: 'S', v: 6}]}
+  horde: {name: 'Horde', text: 'Ten more small monsters, and a weapon that heals you on long kill streaks.', fan: [{s: 'S', v: 3}, {s: 'C', v: 14}, {s: 'S', v: 6}]}
 };
 // A joker's v is its place in this list. useful: would playing it do anything now?
 const JOKERS = [
-  {name: 'Sharpen', text: 'Your blade works on any monster again', useful: () => !!G.weapon && G.lastKill !== null},
+  {name: 'Sharpen', text: 'Your weapon works on any monster again', useful: () => !!G.weapon && G.lastKill !== null},
   {name: 'Banish', text: 'Removes the strongest monster in the room', useful: () => G.room.some(c => kind(c) === 'monster')},
   {name: 'Shield', text: 'Blocks all damage from your next hit', useful: () => true},
   {name: 'Flip', text: 'Monsters in the room become potions, potions become monsters', useful: () => G.room.some(c => 'SCH'.includes(c.s))}
@@ -664,15 +664,15 @@ function slotHTML(c, cls, delay){
     over = btn('data-choose aria-expanded="false"', j.text + (useful ? '' : ', no effect now')) +
       `<div class="choice"><button class="pick joker" data-id="${c.id}" data-mode="joker"${off}>${j.text}${useful ? '' : ' (no effect now)'}</button></div>`;
   } else if (weaponUsable(c)){
-    const blade = fightDelta(c, 'weapon'), fist = fightDelta(c, 'fists');
+    const armed = fightDelta(c, 'weapon'), bare = fightDelta(c, 'fists');
     const pick = (how, label, d) => `<button class="pick" data-id="${c.id}" data-mode="${how}"${off}>${label}${costHTML(d)}</button>`;
-    cost = `${costHTML(blade)} or ${costHTML(fist)}`;
-    over = btn('data-choose aria-expanded="false"', `blade ${costText(blade)}, fist ${costText(fist)}`) +
-      `<div class="choice" role="group" aria-label="Fight with">${pick('weapon', 'Blade', blade)}${pick('fists', 'Fist', fist)}</div>`;
+    cost = `${costHTML(armed)} or ${costHTML(bare)}`;
+    over = btn('data-choose aria-expanded="false"', `with weapon ${costText(armed)}, fists ${costText(bare)}`) +
+      `<div class="choice" role="group" aria-label="Fight with">${pick('weapon', 'Weapon', armed)}${pick('fists', 'Fists', bare)}</div>`;
   } else {
-    const fist = fightDelta(c, 'fists');
-    cost = costHTML(fist);
-    over = btn(`data-id="${c.id}" data-mode="fists"`, `fist ${costText(fist)}`);
+    const bare = fightDelta(c, 'fists');
+    cost = costHTML(bare);
+    over = btn(`data-id="${c.id}" data-mode="fists"`, `fists, ${costText(bare)}`);
   }
   return `<div class="slot"><div class="tap">${cardHTML(c, cls, delay)}${over}</div><div class="cost">${cost}</div></div>`;
 }
@@ -778,7 +778,7 @@ function lock(){
   $('avoid').disabled = true;
 }
 
-// Open the blade/fist choice on one card, or close it with no argument
+// Open the weapon/fists choice on one card, or close it with no argument
 function choose(slot){
   $('room').querySelectorAll('.choosing').forEach(x => {
     x.classList.remove('choosing');
@@ -880,32 +880,44 @@ function howPages(){
   let n = 0;   // cards on a page turn over one after another
   const card = (s, v) => cardHTML({s, v}, 'flip-in', n++ * 90);
   const slot = (s, v, label, cls = '') => `<div class="slot ${cls}">${card(s, v)}<div class="cost">${label}</div></div>`;
-  const stack = (weapon, ...slain) =>
-    `<div class="stack">${card('D', weapon)}<div class="slain">${slain.map(v => card('S', v)).join('')}</div></div>`;
+  // a weapon with its kills on top, as on the board
+  const stack = (label, weapon, ...slain) =>
+    `<div class="slot stack" style="--kills:${slain.length}"><div class="tap">${card('D', weapon)}<div class="slain">${slain.map(v => card('S', v)).join('')}</div></div><div class="cost">${label}</div></div>`;
+  const small = html => html.replaceAll('class="slot ', 'class="slot small ');   // to fit five across
   const trick = v => `<div class="trick">${card('J', v)}<b>${JOKERS[v].name}</b>${JOKERS[v].text}</div>`;
   const horde = mode === 'horde';
   const pages = [
-    [() => slot('C', 5, 'Played', 'gone') + slot('D', 7, 'Played', 'gone') + slot('H', 4, 'Played', 'gone') + slot('S', 9, 'Stays'),
-      'Each room has 4 cards. Tap 3 to play them. The last one stays for the next room.'],
-    [() => slot('S', 11, costHTML(-11)) + slot('C', 12, costHTML(-12)) + slot('S', 13, costHTML(-13)) + slot('C', 14, costHTML(-14)),
-      `Black cards are monsters. They hit for their value, and you have ${MAX_HP} health.`],
-    [() => slot('D', 7, 'Equip') + slot('S', 10, `${costHTML(-3)} or ${costHTML(-10)}`),
-      'Diamonds are weapons. Their value comes off each hit. You can still choose your fist.'],
-    [() => stack(7, 10) + slot('C', horde ? 10 : 8, 'Blade') + slot('C', 12, 'Fist only'),
-      horde ? 'After a kill, a weapon only works on monsters equal to that one or weaker.'
-        : 'After a kill, a weapon only works on monsters weaker than that one.'],
-    [() => slot('H', 6, costHTML(6)) + slot('H', 4, 'Wasted'),
-      'Hearts are potions. Only the first one in each room heals.']
+    // the goal
+    [() => slot('S', 14, 'Monsters') + slot('H', 10, 'Potions') + slot('D', 10, 'Weapons'),
+      'You are exploring a dungeon full of monsters, potions and weapons. Get through every card alive to escape.'],
+    // what is in it
+    [() => small([[5, 'S'], [11, 'C'], [12, 'S'], [13, 'C'], [14, 'S']].map(([v, s]) => slot(s, v, costHTML(-v))).join('')),
+      `Black cards are monsters. You start with ${MAX_HP} health, and fighting one costs health equal to its number: a 5 takes you from ${MAX_HP} to ${MAX_HP - 5}. J is 11, Q is 12, K is 13 and A is 14. At 0 you die.`],
+    [() => slot('H', 6, `${costHTML(6)}<br>9 → 15`) + slot('H', 8, `${costHTML(3)}<br>17 → ${MAX_HP}`),
+      `Hearts are health potions. Drinking one heals you by its number, but your health never goes above ${MAX_HP}.`],
+    [() => slot('D', 7, 'Your<br>weapon') + slot('S', 10, `With it<br>${costHTML(-3)}`) + slot('S', 10, `Fists<br>${costHTML(-10)}`),
+      'Diamonds are weapons. Tap one to equip it. Its number is taken off a monster’s damage: 10 − 7 = 3. You can also fight with your fists and take the full 10.'],
+    [() => stack('Your weapon<br>killed a 10', 7, 10) +
+        slot('C', horde ? 10 : 8, `<span class="good">Works</span><br>${horde ? '10 = 10' : '8 &lt; 10'}`) +
+        slot('C', 11, '<span class="dmg">Too high</span><br>11 &gt; 10'),
+      `Each kill limits your weapon. This one killed a 10, so now it only works on monsters ${horde ? 'of 10 or lower' : 'lower than 10'}. You must fight the others with your fists. A new weapon works on anything.`]
   ];
+  if (horde) pages.push([() => stack('', 7, 10, 6, 4) + `<div class="slot"><div class="score">${costHTML(STREAK_HEAL)}</div></div>`,
+    `Every ${STREAK}rd kill with the same weapon heals ${STREAK_HEAL}.`]);
+  // how you move through it
+  pages.push(
+    [() => slot('C', 5, 'Play') + slot('D', 7, 'Play') + slot('H', 4, 'Play') + slot('S', 9, '<span class="useful">Stays</span>'),
+      'You explore one room at a time. Each room has 4 cards, and you must play 3 of them, in any order. The 4th stays, and 3 new cards join it to make the next room.'],
+    [() => slot('S', 11, `${costHTML(-11)}<br>20 → 9`) + slot('H', 6, `${costHTML(6)}<br>9 → 15`) + slot('H', 4, 'Wasted<br>15 → 15') + slot('D', 5, '<span class="useful">Stays</span>'),
+      'Only the first potion you play in each room heals. A second one is wasted, but it still counts as a card you play.']
+  );
   if (mode === 'jokers') [[0, 1], [2, 3]].forEach(pair =>
     pages.push([() => pair.map(trick).join(''), 'Each joker has its own trick, and counts as a card you play.']));
-  if (horde) pages.push([() => stack(7, 10, 6, 4) + `<div class="slot"><div class="score">${costHTML(STREAK_HEAL)}</div></div>`,
-    `Every ${STREAK}rd kill with the same weapon heals ${STREAK_HEAL}.`]);
   pages.push(
     [() => slot('S', 13, '') + slot('C', 14, '') + slot('S', 12, '') + slot('C', 11, ''),
       'Bad room? Run before you play a card. You can’t run from two rooms in a row.'],
-    [() => '<div class="slot"><div class="empty"></div><div class="cost">No cards</div></div><div class="slot"><div class="score">12</div><div class="cost">Health</div></div>',
-      'Clear every card to win. Your score is the health you have left.']
+    [() => '<div class="slot"><div class="score">12</div><div class="cost">Health left</div></div>',
+      'When you escape, your score is the health you have left.']
   );
   return pages;
 }
