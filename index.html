@@ -492,10 +492,13 @@ function newGame(){
   render();
 }
 
+// Each card keeps its place (slot 0-3) while it is in the room; new cards fill the free places
 function deal(){
   G.fresh = new Set();
-  while (G.room.length < 4 && G.deck.length){
+  for (let slot = 0; slot < 4 && G.deck.length; slot++){
+    if (G.room.some(c => c.slot === slot)) continue;
     const c = G.deck.shift();
+    c.slot = slot;
     G.room.push(c);
     G.fresh.add(c.id);
   }
@@ -709,7 +712,9 @@ function render(delta){
   $('avoid').disabled = !canAvoid();
 
   let dealt = 0;
-  const slots = G.room.map(c => {
+  const slots = [0, 1, 2, 3].map(slot => {
+    const c = G.room.find(c => c.slot === slot);
+    if (!c) return '<div class="slot"><div class="empty"></div></div>';
     let cls = '', delay = 0;
     if (G.fresh.has(c.id)){
       cls = 'flip-in'; delay = dealt++ * 110;
@@ -718,7 +723,6 @@ function render(delta){
     return slotHTML(c, cls, delay);
   });
   G.fresh = new Set();
-  while (slots.length < 4) slots.push('<div class="slot"><div class="empty"></div></div>');
   $('room').innerHTML = slots.join('');
 
   // weapon, with the monsters it has slain stacked beside it (newest on top)
@@ -804,8 +808,8 @@ function resolve(b){
   card.classList.add(k === 'monster' ? 'leave-hit' : k !== 'weapon' ? 'leave-up' : 'leave-down');
   const g = G, before = [...G.room];
   const delta = play(id, b.dataset.mode);   // sound now, with the animation
-  before.forEach((c, i) => {   // a banished monster leaves along with the joker
-    if (c.id !== id && !G.room.includes(c)) $('room').children[i].querySelector('.card').classList.add('leave-hit');
+  before.forEach(c => {   // a banished monster leaves along with the joker
+    if (c.id !== id && !G.room.includes(c)) $('room').children[c.slot].querySelector('.card').classList.add('leave-hit');
   });
   setTimeout(() => { busy = false; if (G === g) render(delta); }, LEAVE_MS);
 }
